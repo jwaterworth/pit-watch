@@ -228,7 +228,7 @@ async function connect(any){
   try{
     if(!dev||any){
       const svc=[id(0xfff0)];
-      const d=await navigator.bluetooth.requestDevice(any?{acceptAllDevices:true,optionalServices:svc}:{filters:[{namePrefix:'iBBQ'},{namePrefix:'BBQ'},{services:svc}],optionalServices:svc});
+      const d=await navigator.bluetooth.requestDevice(any?{acceptAllDevices:true,optionalServices:svc}:{filters:[...['iBBQ','ibbq','IBBQ','iBbq','BBQ'].map(namePrefix=>({namePrefix})),{services:svc}],optionalServices:svc});
       if(dev&&dev!==d)try{dev.gatt.disconnect()}catch{}
       dev=d;d.addEventListener('gattserverdisconnected',()=>{if(d===dev&&!busy)dropped()});
     }
@@ -348,7 +348,7 @@ function draw(){
     if(mode==='nobt'){P('These are simulated temperatures.');P(window!==window.top?'This preview can\'t reach Bluetooth. The hosted copy, opened in Bluefy, can.':'This browser can\'t use Bluetooth. On iPhone, install the free Bluefy browser and open this page there.');
       const a=el('a','','Get Bluefy from the App Store');a.href='https://apps.apple.com/app/id1492822055';const p=el('p');p.append(a);h.append(p)}
     if(mode==='demo'){P('These are simulated temperatures. Connect to see yours.')}
-    if(mode==='start'){P('Switch the thermometer on and fully close the BBQ Go app, because the unit only talks to one app at a time. Then tap Connect.');if(S.samples.length)P('Your earlier cook is still here and carries on when you reconnect.');}
+    if(mode==='start'){P('Not in the list? If iPhone Settings > Bluetooth shows iBBQ as connected, another app is holding it. Turn off Bluetooth for BBQ Go in its iPhone settings, then switch the thermometer off and on.');P('Switch the thermometer on and fully close the BBQ Go app, because the unit only talks to one app at a time. Then tap Connect.');if(S.samples.length)P('Your earlier cook is still here and carries on when you reconnect.');}
     if(mode==='plug')P('Connected. Plug a probe into the unit to see its temperature.');
     if(mode==='wake')P("Your phone may lock itself, which pauses this app. In iPhone Settings, open Display & Brightness, then Auto-Lock, and choose Never while you cook.");
   }
