@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pit Watch</title>
+<meta name="claude:search" content="Pit Watch is a phone-sized barbecue thermometer monitor. It shows live probe temperatures, targets, time-to-ready estimates, alarms and a temperature graph for Inkbird iBBQ Bluetooth thermometers. Without Bluetooth it runs a simulated sample cook. Dark oxblood screen with large numerals.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2a1014">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pit Watch">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#2a1014;--card:#3d1a20;--line:#6b3a41;--ink:#fff3ea;--soft:#dcb9b2;--hot:#ff5a3c;--ok:#8fdc9f}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip;
+ padding:env(safe-area-inset-top) 0 calc(96px + env(safe-area-inset-bottom))}
+main,header{max-width:720px;margin:auto;padding:0 16px}
+header{display:flex;align-items:center;gap:12px;padding-top:12px;padding-bottom:12px}
+h1{font:700 28px/1 "Barlow Condensed",system-ui,sans-serif;margin:0;flex:1}
+h2{font:700 24px/1.1 "Barlow Condensed",system-ui,sans-serif;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:12px;background:var(--card);padding:8px 14px;font-weight:600;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible,#chart:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.primary{background:var(--ink);color:#2a1014}
+.stat{font-size:14px;color:var(--soft);text-align:right;line-height:1.25}
+.stat b{display:block;color:var(--ink);font-weight:600}
+.note{background:var(--card);border-radius:14px;padding:14px 16px;margin:0 0 12px}
+.note p{margin:0 0 8px}.note p:last-child{margin:0}.note a{color:var(--ink)}
+.note.bad{background:#ffd9cf;color:#3a0c06}
+[hidden]{display:none!important}
+#probes{display:grid;gap:12px}
+.probe{display:grid;grid-template-columns:1fr auto;gap:0 12px;width:100%;text-align:left;font-weight:400;padding:14px 16px;border-radius:18px;border-top:6px solid var(--c)}
+.probe .name{font-weight:600;font-size:18px;overflow-wrap:anywhere}
+.probe .jack{text-align:right;color:var(--soft);font-size:14px}
+.temp{font:700 76px/.95 "Barlow Condensed",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.temp small{font-size:32px;vertical-align:top;line-height:1.3}
+.side{align-self:end;text-align:right;font-size:15px;color:var(--soft);padding-bottom:6px}
+.side b{display:block;color:var(--ink);font:700 28px/1.1 "Barlow Condensed",system-ui,sans-serif}
+.bar{grid-column:1/-1;height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:6px 0 8px}
+.bar i{display:block;height:100%;background:var(--ink);border-radius:4px}
+.eta{grid-column:1/-1;font-size:16px}
+.probe.alarm{background:var(--hot);color:#240500;border-top-color:#240500}
+.probe.alarm .side,.probe.alarm .side b,.probe.alarm .jack{color:#240500}.probe.alarm .bar{background:#a92c14}.probe.alarm .bar i{background:#240500}
+.old .temp{opacity:.45}
+.off{color:var(--soft);font-size:15px;margin:12px 0 0}
+.off button{padding:8px 12px;margin:4px 6px 0 0}
+#graph{margin-top:28px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row.top{justify-content:space-between;margin-bottom:10px}
+.chip{padding:8px 12px;font-size:15px}
+.chip[aria-pressed=true]{background:var(--ink);color:#2a1014}
+#legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:var(--soft);margin:8px 0}
+#legend i,#tip i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px;background:var(--c)}
+#plot{position:relative}
+#chart{display:block;width:100%;height:260px;touch-action:pan-y}
+#chart text{fill:var(--soft);font:13px Barlow,system-ui,sans-serif}
+#tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:#2a1014;border-radius:10px;padding:8px 10px;font-size:14px;white-space:nowrap}
+#tip b{margin-right:6px}
+details{margin-top:14px}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+.scroll{overflow-x:auto}table{border-collapse:collapse;font-size:14px;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
+#dock:empty{display:none}#dock{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center;z-index:2}
+#dock button{flex:1;max-width:688px;min-height:56px;font-size:18px}
+#dock .stop{background:var(--hot);color:#240500}
+dialog{border:0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));margin:auto auto 0;width:100%;max-width:560px;max-height:92dvh;overflow:auto;border-radius:22px 22px 0 0;background:var(--bg);color:var(--ink);border-top:1px solid var(--line)}
+dialog::backdrop{background:#000a}
+dialog label,dialog .lab{display:block;font-weight:600;margin:16px 0 6px}
+dialog input{width:100%;min-height:48px;font-size:18px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px 12px}
+.step{display:grid;grid-template-columns:56px 1fr 56px;gap:8px}.step input{text-align:center;font:700 28px "Barlow Condensed",system-ui,sans-serif}.step button{font-size:24px}
+.hint{color:var(--soft);font-size:14px;margin:6px 0 0}
+.foot{margin-top:20px}.foot button{flex:1}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(100px + env(safe-area-inset-bottom));margin:auto;max-width:520px;background:var(--ink);color:#2a1014;border-radius:12px;padding:12px 16px;font-weight:500;z-index:9}
+</style>
+</head>
+<body>
+<header>
+  <h1>Pit Watch</h1>
+  <div class="stat" role="status"><b id="conn">Not connected</b><span id="meta"></span></div>
+  <button id="openSet" aria-label="Settings">Settings</button>
+</header>
+<main>
+  <div id="help" class="note" hidden></div>
+  <div id="lost" class="note bad" role="alert" hidden></div>
+  <section id="probes" aria-label="Probes"></section>
+  <div id="off" class="off"></div>
+  <section id="graph">
+    <div class="row top"><h2>Temperature history</h2>
+      <div class="row" id="ranges"></div></div>
+    <div id="legend"></div>
+    <div id="plot"><svg id="chart" tabindex="0" role="img" aria-label="Probe temperatures over time. Use left and right arrow keys to read values."></svg><div id="tip" hidden></div></div>
+    <details id="tblBox"><summary>Readings as a table</summary><div class="scroll"><table id="tbl"></table></div></details>
+  </section>
+</main>
+<div id="dock"></div>
+<div id="toast" role="status" hidden></div>
+
+<dialog id="edit" aria-labelledby="editT"><form method="dialog">
+  <h2 id="editT">Probe</h2>
+  <label for="fName">What's it in?</label><input id="fName" maxlength="24" autocomplete="off">
+  <div class="lab">Quick targets</div><div class="row" id="presets"></div>
+  <p class="hint" id="pHint">Beef and lamb doneness temperatures suit whole cuts. Chicken, burgers and sausages need cooking right through.</p>
+  <label for="fHi" id="lHi">Alert me at</label>
+  <div class="step"><button type="button" data-s="fHi" data-d="-1" aria-label="Lower target">−</button><input id="fHi" inputmode="numeric" placeholder="None"><button type="button" data-s="fHi" data-d="1" aria-label="Raise target">+</button></div>
+  <label for="fLo">Also alert if it drops below</label>
+  <div class="step"><button type="button" data-s="fLo" data-d="-1" aria-label="Lower minimum">−</button><input id="fLo" inputmode="numeric" placeholder="None"><button type="button" data-s="fLo" data-d="1" aria-label="Raise minimum">+</button></div>
+  <p class="hint">Handy for the pit. It only starts watching once the probe has got up to that temperature.</p>
+  <div class="row foot"><button type="button" id="clr">Clear</button><button class="primary" id="save" value="save">Save</button></div>
+</form></dialog>
+
+<dialog id="settings" aria-labelledby="setT"><form method="dialog">
+  <h2 id="setT">Settings</h2>
+  <div class="lab">Units</div><div class="row"><button type="button" class="chip" data-u="C">Celsius</button><button type="button" class="chip" data-u="F">Fahrenheit</button></div>
+  <div class="lab">Alarm</div><button type="button" id="test">Play test alarm</button>
+  <p class="hint">Turn the volume up. If it's silent, check the ring/silent switch.</p>
+  <div class="lab">Keep the screen on</div><p class="hint" id="wake"></p>
+  <div class="lab">Cook</div><div class="row"><button type="button" id="fresh">Start a new cook</button><button type="button" id="demo">Show sample cook</button></div>
+  <div class="lab">Thermometer</div><div class="row"><button type="button" id="any">Can't find it? Show all devices</button><button type="button" id="drop">Disconnect</button><button type="button" id="diag">Copy diagnostics</button></div>
+  <textarea id="diagOut" class="hint" readonly hidden rows="6" style="width:100%;background:var(--card);color:inherit"></textarea>
+  <div class="row foot"><button class="primary">Done</button></div>
+</form></dialog>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const COL=['#3987e5','#d95926','#199e70','#c98500','#d55181','#9085e9'];
+// name, high °C, low °C (UK guidance: 75 °C is a safe instant core temperature)
+const PRE=[['Pit, low and slow',125,100],['Brisket',95],['Pulled pork',95],['Ribs',93],['Chicken',75],['Burgers, sausages',75],['Pork chop or loin',71],['Beef, rare',52],['Beef, medium rare',57],['Beef, medium',63],['Lamb, medium',63],['Fish',63]];
+const RANGES=[['30 min',30],['2 h',120],['6 h',360],['All',0]];
+const KEY='pitwatch.v1', STEP=10e3, GAP=90e3;
+const HAS_BT=!!navigator.bluetooth && window===window.top;
+
+/* ---------- state ---------- */
+const blank=()=>({name:'',hi:null,lo:null,armed:false});
+let S={unit:'C',range:120,probes:Array.from({length:6},blank),samples:[]};
+let live=[], lastAt=0, demo=null, battery=null, quiet={}, hot={}, onUnit={}, edited=0, lostAt=0, lostQuiet=false;
+try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&Array.isArray(o.samples)&&Array.isArray(o.probes))S={...S,...o,probes:S.probes.map((p,i)=>({...p,...o.probes[i]}))}}catch{}
+function save(){if(demo)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
+addEventListener('pagehide',save);
+
+const toU=c=>S.unit==='F'?c*9/5+32:c, fromU=v=>S.unit==='F'?(v-32)*5/9:v;
+const fmt=c=>Math.round(toU(c))+'°';
+const clock=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+const label=i=>S.probes[i].name||'Probe '+(i+1);
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+let toastT;function toast(m){$('toast').textContent=m;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,4500)}
+
+/* ---------- iBBQ Bluetooth protocol ---------- */
+const id=n=>`0000${n.toString(16)}-0000-1000-8000-00805f9b34fb`;
+const LOGIN=[0x21,7,6,5,4,3,2,1,0xb8,0x22,0,0,0,0,0];
+const log=[];const note=(...a)=>{log.push(new Date().toISOString().slice(11,19)+' '+a.join(' '));if(log.length>200)log.shift()};
+const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join(' ');
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+const limit=(p,ms,what)=>{let t;return Promise.race([p,new Promise((_,n)=>t=setTimeout(()=>n(Error(what+' timed out')),ms))]).finally(()=>clearTimeout(t))};
+let dev=null, ch={}, up=false, busy=false, want=false, queue=Promise.resolve(), acks={}, tries=0, nextTry=0, targetsSent=false;
+const heard=new WeakSet();
+
+async function put(c,bytes){
+  const data=new Uint8Array(bytes);let err;
+  for(const m of ['writeValueWithResponse','writeValue','writeValueWithoutResponse']){
+    if(typeof c[m]!=='function')continue;
+    try{return await c[m](data)}catch(e){err=e}
+  }
+  throw err||Error('This browser cannot write to the thermometer');
+}
+// One write at a time; resolves true/false from the unit's reply, null if it said nothing.
+function command(bytes){
+  const run=async()=>{
+    if(!ch.set)return null;
+    const reply=new Promise(r=>acks[bytes[0]]=r);
+    note('>',hex(bytes));
+    await limit(put(ch.set,bytes),5000,'Write');
+    return Promise.race([reply,pause(1500).then(()=>null)]);
+  };
+  const p=queue.then(run);queue=p.catch(e=>note('write failed',e.message));return p.catch(()=>null);
+}
+const word=c=>{const n=Math.round(c*10)&0xffff;return[n&255,n>>8]};
+async function sendTarget(i){
+  if(!up)return;
+  const p=S.probes[i];
+  // The low limit goes to the unit only once reached, or it would beep from a cold start.
+  const ok=await command([1,i,...word(p.lo!=null&&p.armed?p.lo:-300),...word(p.hi??302)]);
+  onUnit[i]=p.hi!=null&&ok===true;draw();
+}
+function onTemps(b){
+  if(b.length<2||b.length%2)return;
+  const v=new DataView(b.buffer,b.byteOffset,b.length), t=[];
+  for(let i=0;i<b.length/2&&i<6;i++){const c=v.getInt16(i*2,true)/10;t.push(c<=-1&&c>=-1.05||c>600||c<-60?null:c)}
+  reading(t);
+  if(!targetsSent){targetsSent=true;t.forEach((_,i)=>{const p=S.probes[i];if(p.hi!=null||p.lo!=null)sendTarget(i)})}
+}
+function onSetting(b){
+  note('<',hex(b));
+  if(b[0]===0x24&&b.length>=5){const cur=b[1]|b[2]<<8,max=(b[3]|b[4]<<8)||6550;battery=Math.min(100,Math.round(cur/max*100));draw()}
+  else if(b[0]===0xff){acks[b[1]]?.(!b[2]);delete acks[b[1]]}
+  else if(b[0]===4)silence(false);
+}
+function listen(c,f){
+  if(!heard.has(c)){heard.add(c);c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;f(new Uint8Array(v.buffer.slice(v.byteOffset,v.byteOffset+v.byteLength)))})}
+  return limit(c.startNotifications(),8000,'Subscribe');
+}
+async function link(){
+  if(busy||!dev)return;busy=true;up=false;draw();
+  try{
+    const g=await limit(dev.gatt.connect(),15000,'Connection');
+    const s=await limit(g.getPrimaryService(id(0xfff0)),10000,'Service lookup');
+    const get=n=>limit(s.getCharacteristic(id(n)),8000,'Lookup');
+    const res=await get(0xfff1),login=await get(0xfff2),temp=await get(0xfff4);ch={set:await get(0xfff5)};
+    queue=Promise.resolve();acks={};targetsSent=false;onUnit={};
+    await limit(put(login,LOGIN),6000,'Login');
+    await listen(res,onSetting);await listen(temp,onTemps);
+    lastAt=Date.now();up=true;tries=0;lostAt=0;lostQuiet=false;note('connected',dev.name||'unnamed');
+    command([2,S.unit==='F'?1:0,0,0,0,0]);command([0x0b,1,0,0,0,0]);command([8,0x24,0,0,0,0]);
+    stayAwake();
+    return true;
+  }catch(e){
+    note('connect failed',e.message);try{dev.gatt.disconnect()}catch{}
+    nextTry=Date.now()+Math.min(20e3,2e3*2**tries++);throw e;
+  }finally{busy=false;draw()}
+}
+function dropped(){if(up)note('disconnected');up=false;onUnit={};if(want&&!lostAt)lostAt=Date.now();draw()}
+async function connect(any){
+  unlock();
+  if(!HAS_BT){toast("This browser can't use Bluetooth. Open the app in Bluefy.");return}
+  if(!S.samples.length||demo)stopDemo();
+  try{
+    if(!dev||any){
+      const svc=[id(0xfff0)];
+      const d=await navigator.bluetooth.requestDevice(any?{acceptAllDevices:true,optionalServices:svc}:{filters:[{namePrefix:'iBBQ'},{namePrefix:'BBQ'},{services:svc}],optionalServices:svc});
+      if(dev&&dev!==d)try{dev.gatt.disconnect()}catch{}
+      dev=d;d.addEventListener('gattserverdisconnected',()=>{if(d===dev&&!busy)dropped()});
+    }
+    want=true;const l=S.samples.at(-1);
+    if(l&&Date.now()-l[0]>8*36e5){S.samples=[];toast('Started a new cook. Your targets are kept.')}
+    await link();
+  }catch(e){
+    if(e.name==='NotFoundError'){note('picker closed');if(!any)toast('No thermometer picked. Is it on, and is the BBQ Go app fully closed?');return}
+    toast("Couldn't connect: "+e.message+'. Close BBQ Go, then switch the thermometer off and on.');
+    if(!S.samples.length){want=false;dev=null}
+  }
+}
+function disconnect(){want=false;up=false;lostAt=0;try{dev?.gatt.disconnect()}catch{}dev=null;live=[];draw()}
+
+/* ---------- readings, alarms, estimates ---------- */
+function reading(t,at=Date.now()){
+  live=t;lastAt=at;
+  const l=S.samples.at(-1);
+  if(!l||at-l[0]>=STEP){S.samples.push([at,...t]);if(S.samples.length>10000)S.samples=S.samples.filter((_,i)=>i%2||i>5000);if(S.samples.length%6===0)save()}
+  check();draw();
+}
+function check(){
+  S.probes.forEach((p,i)=>{
+    const t=live[i];
+    if(t==null){delete hot[i];return}
+    if(p.lo!=null&&!p.armed&&t>=p.lo+1){p.armed=true;sendTarget(i)}
+    const back=hot[i]?1.5:0; // must clear by 1.5 °C before it can ring again
+    const now=p.hi!=null&&t>=p.hi-(hot[i]==='hi'?back:0)?'hi':p.lo!=null&&p.armed&&t<p.lo+(hot[i]==='lo'?back:0)?'lo':null;
+    if(now!==hot[i])delete quiet[i];
+    if(now)hot[i]=now;else delete hot[i];
+  });
+}
+const ringing=()=>Object.keys(hot).filter(i=>!quiet[i]);
+const lostLong=()=>want&&lostAt&&!lostQuiet&&Date.now()-lostAt>45e3;
+function silence(tell=true){
+  Object.keys(hot).forEach(i=>quiet[i]=1);if(lostAt)lostQuiet=true;
+  if(tell&&up)command([4,0xff,0,0,0,0]);draw();
+}
+function rate(i){ // °C per hour, least squares over the last 20 minutes
+  const end=S.samples.at(-1)?.[0]??0,pts=[];
+  for(let k=S.samples.length-1;k>=0;k--){const s=S.samples[k];if(end-s[0]>20*6e4||s[i+1]==null||(pts.length&&pts.at(-1)[0]-s[0]>5*6e4))break;pts.push([s[0],s[i+1]])}
+  if(pts.length<10||end-pts.at(-1)[0]<5*6e4)return null;
+  const mx=pts.reduce((a,p)=>a+p[0],0)/pts.length,my=pts.reduce((a,p)=>a+p[1],0)/pts.length;
+  let n=0,d=0;for(const[x,y]of pts){n+=(x-mx)*(y-my);d+=(x-mx)**2}
+  return n/d*36e5;
+}
+function story(i){
+  const p=S.probes[i],t=live[i];
+  if(hot[i]==='hi')return p.lo!=null?'Too hot':'Reached target';
+  if(hot[i]==='lo')return'Dropped too low';
+  if(p.lo!=null)return p.armed?'In range':'Warming up';
+  if(p.hi==null)return'Tap to set a target';
+  const r=rate(i);
+  if(r==null)return'Working out how long is left';
+  if(r<1.5)return t>60&&t<82?'Barely moving. A stall here is normal for big cuts':'Barely moving, no estimate yet';
+  const m=(p.hi-t)/r*60;
+  if(m>14*60)return'Many hours to go at this pace';
+  const mm=m<20?Math.max(1,Math.round(m)):Math.round(m/5)*5;
+  return`About ${mm<60?mm+' min':Math.floor(mm/60)+' h'+(mm%60?' '+mm%60+' min':'')} at this pace, around ${clock(lastAt+m*6e4)}`;
+}
+
+/* ---------- sound and screen ---------- */
+let ac;
+function unlock(){try{if(navigator.audioSession)navigator.audioSession.type='playback';ac??=new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{}}
+function beep(){
+  if(!ac)return;if(ac.state!=='running'){ac.resume().catch(()=>{});return}
+  [0,.18,.36].forEach((d,k)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+d;o.type='square';o.frequency.value=[880,1100,1320][k];g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.5,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.15);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.16)});
+}
+let lock=null,lockFail=false;
+async function stayAwake(){
+  if(!up||lock&&!lock.released)return;
+  try{lock=await navigator.wakeLock.request('screen');lockFail=false}catch{lock=null;lockFail=true}
+  draw();
+}
+addEventListener('pointerdown',()=>{unlock();stayAwake()});
+
+/* ---------- heartbeat: also the reconnect watchdog, since Bluefy may never report coming back to the foreground ---------- */
+let beat=0;
+setInterval(()=>{
+  beat++;
+  if(demo)demo.tick();
+  if(up&&(!dev.gatt.connected||Date.now()-lastAt>30e3)){note('no data, reconnecting');try{dev.gatt.disconnect()}catch{}dropped();nextTry=0}
+  if(want&&!up&&!busy&&dev&&Date.now()>=nextTry)link().catch(()=>{});
+  if(up&&beat%300===0)command([8,0x24,0,0,0,0]);
+  if(up&&beat%20===0)stayAwake();
+  if((ringing().length||lostLong())&&beat%2===0)beep();
+  if(beat%5===0||want&&!up)draw();
+},1000);
+
+/* ---------- sample cook ---------- */
+let real=null;
+function startDemo(){
+  if(demo)return;real=S;const now=Date.now();
+  S={unit:S.unit,range:360,probes:Array.from({length:6},blank),samples:[]};
+  Object.assign(S.probes[0],{name:'Pit',hi:125,lo:100,armed:true});Object.assign(S.probes[1],{name:'Brisket',hi:95});Object.assign(S.probes[2],{name:'Chicken thighs',hi:75});
+  const at=m=>{ // minutes since lighting
+    const w=Math.sin(m/11)*3+Math.sin(m/3.7)*1.2;
+    const pit=m<35?18+m*2.8:114+w, b=m<150?6+62*(1-Math.exp(-m/62))/(1-Math.exp(-150/62)):m<215?68+(m-150)*.045:71+(m-215)*.17;
+    const c=m<222?null:6+(m-222)*1.42;
+    return[pit,Math.min(b,97),c==null?null:Math.min(c,78),null].map(x=>x==null?null:Math.round(x*10)/10)};
+  const T0=now-268*6e4;
+  for(let t=T0;t<now;t+=STEP)S.samples.push([t,...at((t-T0)/6e4)]);
+  battery=82;hot={};quiet={};
+  demo={tick(){reading(at((Date.now()-T0)/6e4))}};demo.tick();
+}
+function stopDemo(){if(!demo)return;demo=null;S=real;live=[];battery=null;hot={};quiet={};lastAt=0;draw()}
+
+/* ---------- drawing ---------- */
+function draw(){
+  const now=Date.now(),old=!demo&&live.length&&now-lastAt>15e3||want&&!up;
+  $('conn').textContent=demo?'Sample cook':up?'Connected':busy?(lostAt?'Reconnecting…':'Connecting…'):want?'Reconnecting…':'Not connected';
+  $('meta').textContent=(demo||up)&&battery!=null?`Battery ${battery}%`:'';
+  // guidance
+  const h=$('help'),mode=demo?(HAS_BT?'demo':'nobt'):!up&&!want?'start':up&&!live.some(x=>x!=null)&&live.length?'plug':up&&lockFail?'wake':'';
+  if(h.dataset.m!==mode){h.dataset.m=mode;h.hidden=!mode;h.replaceChildren();
+    const P=t=>h.append(el('p','',t));
+    if(mode==='nobt'){P('These are simulated temperatures.');P(window!==window.top?'This preview can\'t reach Bluetooth. The hosted copy, opened in Bluefy, can.':'This browser can\'t use Bluetooth. On iPhone, install the free Bluefy browser and open this page there.');
+      const a=el('a','','Get Bluefy from the App Store');a.href='https://apps.apple.com/app/id1492822055';const p=el('p');p.append(a);h.append(p)}
+    if(mode==='demo'){P('These are simulated temperatures. Connect to see yours.')}
+    if(mode==='start'){P('Switch the thermometer on and fully close the BBQ Go app, because the unit only talks to one app at a time. Then tap Connect.');if(S.samples.length)P('Your earlier cook is still here and carries on when you reconnect.');}
+    if(mode==='plug')P('Connected. Plug a probe into the unit to see its temperature.');
+    if(mode==='wake')P("Your phone may lock itself, which pauses this app. In iPhone Settings, open Display & Brightness, then Auto-Lock, and choose Never while you cook.");
+  }
+  const lost=$('lost');lost.hidden=!(want&&!up&&lostAt);
+  if(!lost.hidden)lost.textContent=`Lost the thermometer at ${clock(lostAt)}. Trying to reconnect. Move the phone closer if this carries on.`;
+  // probes
+  const n=Math.max(live.length,0),box=$('probes'),on=[],off=[];
+  for(let i=0;i<n;i++)(live[i]!=null?on:off).push(i);
+  while(box.children.length>on.length)box.lastChild.remove();
+  on.forEach((i,k)=>{
+    let b=box.children[k];
+    if(!b){b=el('button','probe');b.type='button';b.innerHTML='<span class="name"></span><span class="jack"></span><span class="temp"></span><span class="side"></span><span class="bar"><i></i></span><span class="eta"></span>';b.onclick=()=>openEdit(+b.dataset.i);box.append(b)}
+    const p=S.probes[i],t=live[i],q=c=>b.querySelector(c);b.dataset.i=i;
+    b.className='probe'+(hot[i]?' alarm':'')+(old?' old':'');b.style.setProperty('--c',COL[i]);
+    q('.name').textContent=label(i);q('.jack').textContent=p.name?'Probe '+(i+1):'';
+    q('.temp').replaceChildren(String(Math.round(toU(t))),el('small','','°'+S.unit));
+    q('.side').replaceChildren();
+    if(p.hi!=null||p.lo!=null)q('.side').append(p.lo!=null&&p.hi!=null?'Range':p.lo!=null?'Minimum':'Target',el('b','',p.lo!=null&&p.hi!=null?`${Math.round(toU(p.lo))}–${fmt(p.hi)}`:fmt(p.hi??p.lo)));
+    q('.bar').hidden=p.hi==null||p.lo!=null;q('.bar i').style.width=p.hi!=null?Math.max(2,Math.min(100,t/p.hi*100))+'%':0;
+    q('.eta').textContent=(old?`Last reading ${clock(lastAt)}`:story(i))+(onUnit[i]&&!old&&!hot[i]?'. Alarm also set on the unit':'');
+  });
+  const offKey=off.join()+S.probes.map(p=>p.name).join('|');
+  if($('off').dataset.k!==offKey){$('off').dataset.k=offKey;$('off').replaceChildren();
+    if(off.length){$('off').append(el('div','','Not plugged in'));off.forEach(i=>{const b=el('button','',label(i));b.onclick=()=>openEdit(i);$('off').append(b)})}}
+  // dock
+  const ring=ringing().length||lostLong(),dm=ring?'ring':!HAS_BT&&window!==window.top?'':demo||!want?'go':'';
+  if($('dock').dataset.m!==dm){$('dock').dataset.m=dm;$('dock').hidden=!dm;$('dock').replaceChildren();
+    if(dm){const b=el('button',ring?'stop':'primary',ring?'Silence alarm':HAS_BT?'Connect thermometer':'Copy link for Bluefy');b.onclick=ring?()=>silence():HAS_BT?()=>connect(false):()=>copy(location.href,'Link copied. Paste it into Bluefy.');$('dock').append(b)}}
+  $('wake').textContent=lock&&!lock.released?'On. The app is holding the screen awake.':'Not active. While cooking, set iPhone Settings > Display & Brightness > Auto-Lock to Never. A locked phone pauses this app.';
+  document.querySelectorAll('[data-u]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.u===S.unit));
+  chart();
+}
+
+let view=null,cursor=null;
+function chart(){
+  const svg=$('chart'),W=svg.clientWidth,H=260,g=$('graph');
+  const has=S.samples.length>2;g.hidden=!has;if(!has||!W)return;
+  document.querySelectorAll('[data-r]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.r===S.range));
+  const x1=S.samples.at(-1)[0],x0=S.range?Math.max(S.samples[0][0],x1-S.range*6e4):S.samples[0][0];
+  let rows=S.samples.filter(s=>s[0]>=x0);const series=[];
+  for(let i=0;i<6;i++)if(rows.some(s=>s[i+1]!=null))series.push(i);
+  if(!series.length)return;
+  let lo=Infinity,hi=-Infinity;
+  for(const s of rows)for(const i of series)if(s[i+1]!=null){lo=Math.min(lo,toU(s[i+1]));hi=Math.max(hi,toU(s[i+1]))}
+  for(const i of series)if(S.probes[i].hi!=null)hi=Math.max(hi,toU(S.probes[i].hi));
+  const st=[1,2,5,10,20,25,50,100,200].find(s=>(hi-lo)/s<=5)||200;lo=Math.floor((lo-.5)/st)*st;hi=Math.ceil((hi+.5)/st)*st;
+  const L=38,R=26,T=12,B=26,X=t=>L+(t-x0)/Math.max(1,x1-x0)*(W-L-R),Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  let o='';
+  for(let v=lo;v<=hi+.01;v+=st)o+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#6b3a41" stroke-width="1"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${v}°</text>`;
+  const tm=W>520?5:3;for(let k=0;k<tm;k++){const t=x0+(x1-x0)*k/(tm-1);o+=`<text x="${X(t)}" y="${H-6}" text-anchor="${k?k===tm-1?'end':'middle':'start'}">${clock(t)}</text>`}
+  const skip=Math.max(1,Math.floor(rows.length/600)),ends=[];
+  for(const i of series){
+    const p=S.probes[i];let d='',pt=0,end=null;
+    if(p.hi!=null&&p.lo==null)o+=`<line x1="${L}" x2="${W-R}" y1="${Y(toU(p.hi))}" y2="${Y(toU(p.hi))}" stroke="${COL[i]}" stroke-dasharray="3 5" stroke-width="1.5"/>`;
+    rows.forEach((s,k)=>{if(s[i+1]==null){pt=0;return}if(k%skip&&k!==rows.length-1)return;const x=X(s[0]),y=Y(toU(s[i+1]));d+=(pt&&s[0]-pt<GAP+skip*STEP?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);pt=s[0];end=[x,y]});
+    o+=`<path d="${d}" fill="none" stroke="${COL[i]}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if(end){o+=`<circle cx="${end[0]}" cy="${end[1]}" r="4" fill="${COL[i]}" stroke="#2a1014" stroke-width="2"/>`;ends.push([end[1],end[0],i+1])}
+  }
+  ends.sort((a,b)=>a[0]-b[0]).reduce((y,e)=>{const v=Math.max(e[0]+5,y+14);o+=`<text x="${e[1]+9}" y="${v}" style="fill:#fff3ea;font-weight:600">${e[2]}</text>`;return v},-99);
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=o+'<line id="hair" y1="12" y2="234" stroke="#fff3ea" stroke-width="1" visibility="hidden"/>';
+  view={rows,series,X,x0,x1,L,R,W};
+  $('legend').replaceChildren(...series.map(i=>{const s=el('span');const k=el('i');k.style.setProperty('--c',COL[i]);s.append(k,`${i+1} ${label(i)}`);return s}));
+  if(cursor!=null)point(cursor);
+  if($('tblBox').open)table();
+}
+function point(k){
+  if(!view)return;k=Math.max(0,Math.min(view.rows.length-1,k));cursor=k;const s=view.rows[k],x=view.X(s[0]),h=$('hair'),tip=$('tip');
+  h.setAttribute('x1',x);h.setAttribute('x2',x);h.setAttribute('visibility','visible');
+  tip.replaceChildren(el('div','',clock(s[0])),...view.series.filter(i=>s[i+1]!=null).map(i=>{const d=el('div'),c=el('i');c.style.setProperty('--c',COL[i]);d.append(c,el('b','',fmt(s[i+1])),label(i));return d}));
+  tip.hidden=false;const w=tip.offsetWidth;tip.style.left=Math.max(0,Math.min(view.W-w,x>view.W/2?x-w-12:x+12))+'px';
+}
+function unpoint(){cursor=null;$('tip').hidden=true;$('hair')?.setAttribute('visibility','hidden')}
+function track(e){if(!view)return;const x=e.clientX-$('chart').getBoundingClientRect().left,t=view.x0+(x-view.L)/(view.W-view.L-view.R)*(view.x1-view.x0);let a=0,b=view.rows.length-1;while(a<b){const m=a+b>>1;view.rows[m][0]<t?a=m+1:b=m}point(a)}
+$('chart').addEventListener('pointerdown',track);$('chart').addEventListener('pointermove',track);$('chart').addEventListener('pointerleave',unpoint);$('chart').addEventListener('blur',unpoint);
+$('chart').addEventListener('keydown',e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(d&&view){e.preventDefault();point((cursor??view.rows.length-1)+d*Math.max(1,Math.round(view.rows.length/60)))}});
+function table(){
+  if(!view)return;const t=$('tbl'),head=el('tr');head.append(el('th','','Time'),...view.series.map(i=>el('th','',label(i))));t.replaceChildren(head);
+  let last=Infinity;const gap=Math.max(5,Math.ceil((view.x1-view.x0)/6e4/24/5)*5)*6e4;
+  for(let k=view.rows.length-1;k>=0;k--){const s=view.rows[k];if(last-s[0]<gap)continue;last=s[0];const r=el('tr');r.append(el('td','',clock(s[0])),...view.series.map(i=>el('td','',s[i+1]==null?'–':fmt(s[i+1]))));t.append(r)}
+}
+$('tblBox').addEventListener('toggle',table);
+const ro=new ResizeObserver(()=>chart());ro.observe($('plot'));
+
+/* ---------- controls ---------- */
+$('ranges').append(...RANGES.map(([t,m])=>{const b=el('button','chip',t);b.dataset.r=m;b.onclick=()=>{S.range=m;unpoint();save();chart()};return b}));
+const show=(f,c)=>$(f).value=c==null?'':Math.round(toU(c));
+const read=f=>{const s=$(f).value.trim().replace(',','.');if(!s)return null;const v=parseFloat(s);return Number.isFinite(v)?Math.round(fromU(v)*10)/10:NaN};
+$('presets').append(...PRE.map(([n,h,l])=>{const b=el('button','chip',n);b.type='button';b.onclick=()=>{const cur=$('fName').value.trim();if(!cur||PRE.some(p=>p[0]===cur||p[0].split(',')[0]===cur))$('fName').value=n.startsWith('Pit')?'Pit':n;show('fHi',h);show('fLo',l)};return b}));
+function openEdit(i){edited=i;const p=S.probes[i];$('editT').textContent='Probe '+(i+1);$('fName').value=p.name;show('fHi',p.hi);show('fLo',p.lo);$('edit').showModal()}
+$('edit').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b){const f=$(b.dataset.s),v=parseFloat(f.value);f.value=Number.isFinite(v)?Math.round(v)+ +b.dataset.d:Math.round(toU(b.dataset.s==='fHi'?75:100))}else if(e.target===$('edit'))$('edit').close()});
+$('clr').onclick=()=>{$('fName').value='';$('fHi').value='';$('fLo').value=''};
+$('save').onclick=e=>{
+  const hi=read('fHi'),lo=read('fLo');
+  const bad=v=>v!=null&&!(v>=-20&&v<=300);
+  if(bad(hi)||bad(lo)){e.preventDefault();toast(`Enter a temperature between ${fmt(-20)} and ${fmt(300)}.`);return}
+  if(hi!=null&&lo!=null&&lo>=hi){e.preventDefault();toast('The lower alert must be below the upper one.');return}
+  const p=S.probes[edited];
+  Object.assign(p,{name:$('fName').value.trim(),hi,lo,armed:lo!=null&&live[edited]!=null&&live[edited]>=lo});
+  delete hot[edited];delete quiet[edited];delete onUnit[edited];check();save();sendTarget(edited);draw();
+};
+$('openSet').onclick=()=>{$('diagOut').hidden=true;$('settings').showModal();draw()};
+$('settings').addEventListener('click',e=>{const u=e.target.dataset?.u;if(u){S.unit=u;save();if(up)command([2,u==='F'?1:0,0,0,0,0]);draw()}else if(e.target===$('settings'))$('settings').close()});
+$('test').onclick=()=>{unlock();setTimeout(beep,150)};
+let sure=0;
+$('fresh').onclick=()=>{if(demo){toast('This is the sample cook. Connect your thermometer to start a real one.');return}
+  if(Date.now()-sure>4000){sure=Date.now();$('fresh').textContent='Tap again to clear history';setTimeout(()=>$('fresh').textContent='Start a new cook',4000);return}
+  sure=0;S.samples=[];S.probes=S.probes.map(blank);hot={};quiet={};for(let i=0;i<live.length;i++)sendTarget(i);save();$('settings').close();draw();toast('New cook started.')};
+$('demo').onclick=()=>{if(want){toast('Disconnect first to see the sample cook.');return}save();startDemo();$('settings').close()};
+$('any').onclick=()=>{$('settings').close();connect(true)};
+$('drop').onclick=()=>{disconnect();$('settings').close()};
+async function copy(t,m){try{await navigator.clipboard.writeText(t);toast(m)}catch{return false}return true}
+$('diag').onclick=async()=>{const t=['Pit Watch diagnostics',navigator.userAgent,'device '+(dev?.name||'none'),'last reading '+JSON.stringify(live),...log].join('\n');if(!await copy(t,'Diagnostics copied.')){$('diagOut').value=t;$('diagOut').hidden=false;$('diagOut').select()}};
+if(!HAS_BT)startDemo();else draw();
+}
+</script>
+</body>
+</html>
