@@ -156,6 +156,8 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const limit=(p,ms,what)=>{let t;return Promise.race([p,new Promise((_,n)=>t=setTimeout(()=>n(Error(what+' timed out')),ms))]).finally(()=>clearTimeout(t))};
 let dev=null, ch={}, up=false, busy=false, want=false, queue=Promise.resolve(), acks={}, tries=0, nextTry=0, targetsSent=false;
 const heard=new WeakSet();
+// Battery discharge curve: entry n is the raw voltage reading at about n%.
+const VOLTS=[5580,5595,5609,5624,5639,5644,5649,5654,5661,5668,5676,5683,5698,5712,5727,5733,5739,5744,5750,5756,5759,5762,5765,5768,5771,5774,5777,5780,5783,5786,5789,5792,5795,5798,5801,5807,5813,5818,5824,5830,5830,5830,5835,5840,5845,5851,5857,5864,5870,5876,5882,5888,5894,5900,5906,5915,5924,5934,5943,5952,5961,5970,5980,5989,5998,6007,6016,6026,6035,6044,6052,6062,6072,6081,6090,6103,6115,6128,6140,6153,6172,6191,6211,6230,6249,6265,6280,6296,6312,6328,6344,6360,6370,6381,6391,6407,6423,6431,6439,6455];
 
 async function put(c,bytes){
   const data=new Uint8Array(bytes);let err;
@@ -193,7 +195,7 @@ function onTemps(b){
 }
 function onSetting(b){
   note('<',hex(b));
-  if(b[0]===0x24&&b.length>=5){const cur=b[1]|b[2]<<8,max=(b[3]|b[4]<<8)||6550;battery=Math.min(100,Math.round(cur/max*100));draw()}
+  if(b[0]===0x24&&b.length>=5){const cur=b[1]|b[2]<<8,max=(b[3]|b[4]<<8)||6550;battery=cur&&cur!==0xffff?VOLTS.filter(v=>cur>v*max/6550).length:null;draw()}
   else if(b[0]===0xff){acks[b[1]]?.(!b[2]);delete acks[b[1]]}
   else if(b[0]===4)silence(false);
 }
