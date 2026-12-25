@@ -115,6 +115,12 @@ dialog input{width:100%;min-height:48px;font-size:18px;border:1px solid var(--li
   <div class="lab">Units</div><div class="row"><button type="button" class="chip" data-u="C">Celsius</button><button type="button" class="chip" data-u="F">Fahrenheit</button></div>
   <div class="lab">Alarm</div><button type="button" id="test">Play test alarm</button>
   <p class="hint">Turn the volume up. If it's silent, check the ring/silent switch.</p>
+  <div class="lab">Alerts to another phone</div>
+  <p class="hint">Leave this phone by the barbecue and get alerts on yours through the free ntfy app. On your phone, install ntfy, tap + and subscribe to this exact topic.</p>
+  <label for="topic">ntfy topic</label><input id="topic" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64">
+  <p class="hint">Keep it private: anyone who knows the topic can read the alerts. Probe names and temperatures are sent through ntfy.sh.</p>
+  <div class="row" style="margin-top:10px"><button type="button" class="chip" id="alertOn" aria-pressed="false">Turn alerts on</button><button type="button" class="chip" id="alertTest">Send a test alert</button></div>
+  <p class="hint" id="alertState" role="status"></p>
   <div class="lab">Keep the screen on</div><p class="hint" id="wake"></p>
   <div class="lab">Cook</div><div class="row"><button type="button" id="fresh">Start a new cook</button><button type="button" id="demo">Show sample cook</button></div>
   <div class="lab">Thermometer</div><div class="row"><button type="button" id="any">Can't find it? Show all devices</button><button type="button" id="drop">Disconnect</button><button type="button" id="diag">Copy diagnostics</button></div>
@@ -130,6 +136,8 @@ const COL=['#3987e5','#d95926','#199e70','#c98500','#d55181','#9085e9'];
 const PRE=[['Pit, low and slow',125,100],['Brisket',95],['Pulled pork',95],['Ribs',93],['Chicken',75],['Burgers, sausages',75],['Pork chop or loin',71],['Beef, rare',52],['Beef, medium rare',57],['Beef, medium',63],['Lamb, medium',63],['Fish',63]];
 const RANGES=[['30 min',30],['2 h',120],['6 h',360],['All',0]];
 const KEY='pitwatch.v1', STEP=10e3, GAP=90e3;
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent);
+const LOCK_TIP=IOS?'In iPhone Settings, open Display & Brightness, then Auto-Lock, and choose Never while you cook.':'Set the longest screen timeout in your phone settings and keep this page open while you cook.';
 const HAS_BT=!!navigator.bluetooth && window===window.top;
 
 /* ---------- state ---------- */
@@ -307,6 +315,35 @@ async function stayAwake(){
 }
 addEventListener('pointerdown',()=>{unlock();stayAwake()});
 
+/* ---------- alerts to another phone, through ntfy.sh ---------- */
+const AKEY='pitwatch.alerts';
+let A={on:false,topic:''},sent={};
+try{const o=JSON.parse(localStorage.getItem(AKEY));if(o&&typeof o.topic==='string')A={on:!!o.on,topic:o.topic}}catch{}
+if(!A.topic){const c='abcdefghjkmnpqrstuvwxyz23456789',b=crypto.getRandomValues(new Uint8Array(15));A.topic='pit-'+[...b].map((x,i)=>(i&&i%5===0?'-':'')+c[x%c.length]).join('')}
+function saveA(){try{localStorage.setItem(AKEY,JSON.stringify(A))}catch{}}
+saveA();
+async function push(title,message,priority=5){
+  try{ // text/plain keeps this a simple cross-site request; ntfy reads the JSON either way
+    const q=await limit(fetch('https://ntfy.sh/',{method:'POST',body:JSON.stringify({topic:A.topic,title,message,priority})}),15000,'Alert');
+    if(!q.ok)throw Error('ntfy replied '+q.status);
+    note('alert sent',title);$('alertState').textContent='Last alert sent at '+clock(Date.now())+'.';return true;
+  }catch(e){note('alert failed',e.message);$('alertState').textContent="Couldn't send an alert: "+e.message+'. Check this phone is online.';return false}
+}
+function relay(){
+  if(!A.on||demo)return;
+  const now=Date.now(),due={};
+  for(const i of Object.keys(hot))due[i+hot[i]]={quiet:quiet[i],title:label(i)+(hot[i]==='lo'?' has dropped too low':S.probes[i].lo!=null?' is too hot':' is ready'),text:()=>`Now ${fmt(live[i])}${S.unit}. ${hot[i]==='lo'?'Minimum':'Target'} ${fmt(hot[i]==='lo'?S.probes[i].lo:S.probes[i].hi)}${S.unit}.`};
+  if(want&&!up&&lostAt&&now-lostAt>12e4)due.lost={once:true,title:'Lost the thermometer',text:()=>`No readings since ${clock(lostAt)}. Still trying to reconnect.`};
+  if(up&&sent.lost?.n&&!sent.back){delete sent.lost;due.back={once:true,title:'Thermometer reconnected',text:()=>'Pit Watch is getting readings again.'}}
+  else if(sent.back&&!sent.back.n&&up)due.back=sent.back.what;
+  for(const k of Object.keys(sent))if(!due[k])delete sent[k];
+  for(const[k,d]of Object.entries(due)){
+    const m=sent[k]??={n:0,next:0,what:d};
+    if(m.busy||d.quiet||now<m.next||m.n>=(d.once?1:3))continue; // up to 3 reminders, 5 minutes apart
+    m.busy=true;push(d.title,d.text()).then(ok=>{m.busy=false;if(ok)m.n++;m.next=Date.now()+(ok?3e5:15e3)});
+  }
+}
+
 /* ---------- heartbeat: also the reconnect watchdog, since Bluefy may never report coming back to the foreground ---------- */
 let beat=0;
 setInterval(()=>{
@@ -317,6 +354,7 @@ setInterval(()=>{
   if(up&&beat%300===0)command([8,0x24,0,0,0,0]);
   if(up&&beat%20===0)stayAwake();
   if((ringing().length||lostLong())&&beat%2===0)beep();
+  relay();
   if(beat%5===0||want&&!up)draw();
 },1000);
 
@@ -350,9 +388,9 @@ function draw(){
     if(mode==='nobt'){P('These are simulated temperatures.');P(window!==window.top?'This preview can\'t reach Bluetooth. The hosted copy, opened in Bluefy, can.':'This browser can\'t use Bluetooth. On iPhone, install the free Bluefy browser and open this page there.');
       const a=el('a','','Get Bluefy from the App Store');a.href='https://apps.apple.com/app/id1492822055';const p=el('p');p.append(a);h.append(p)}
     if(mode==='demo'){P('These are simulated temperatures. Connect to see yours.')}
-    if(mode==='start'){P('Not in the list? If iPhone Settings > Bluetooth shows iBBQ as connected, another app is holding it. Turn off Bluetooth for BBQ Go in its iPhone settings, then switch the thermometer off and on.');P('Switch the thermometer on and fully close the BBQ Go app, because the unit only talks to one app at a time. Then tap Connect.');if(S.samples.length)P('Your earlier cook is still here and carries on when you reconnect.');}
+    if(mode==='start'){P('Not in the list? Another app or phone may be holding it. Close BBQ Go everywhere, disconnect Pit Watch on other phones, then switch the thermometer off and on.');P('Switch the thermometer on and fully close the BBQ Go app, because the unit only talks to one app at a time. Then tap Connect.');if(S.samples.length)P('Your earlier cook is still here and carries on when you reconnect.');}
     if(mode==='plug')P('Connected. Plug a probe into the unit to see its temperature.');
-    if(mode==='wake')P("Your phone may lock itself, which pauses this app. In iPhone Settings, open Display & Brightness, then Auto-Lock, and choose Never while you cook.");
+    if(mode==='wake')P('Your phone may lock itself, which pauses this app. '+LOCK_TIP);
   }
   const lost=$('lost');lost.hidden=!(want&&!up&&lostAt);
   if(!lost.hidden)lost.textContent=`Lost the thermometer at ${clock(lostAt)}. Trying to reconnect. Move the phone closer if this carries on.`;
@@ -379,7 +417,7 @@ function draw(){
   const ring=ringing().length||lostLong(),dm=ring?'ring':!HAS_BT&&window!==window.top?'':demo||!want?'go':'';
   if($('dock').dataset.m!==dm){$('dock').dataset.m=dm;$('dock').hidden=!dm;$('dock').replaceChildren();
     if(dm){const b=el('button',ring?'stop':'primary',ring?'Silence alarm':HAS_BT?'Connect thermometer':'Copy link for Bluefy');b.onclick=ring?()=>silence():HAS_BT?()=>connect(false):()=>copy(location.href,'Link copied. Paste it into Bluefy.');$('dock').append(b)}}
-  $('wake').textContent=lock&&!lock.released?'On. The app is holding the screen awake.':'Not active. While cooking, set iPhone Settings > Display & Brightness > Auto-Lock to Never. A locked phone pauses this app.';
+  $('wake').textContent=lock&&!lock.released?'On. The app is holding the screen awake.':'Not active. A locked phone pauses this app. '+LOCK_TIP;
   document.querySelectorAll('[data-u]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.u===S.unit));
   chart();
 }
@@ -451,6 +489,11 @@ $('save').onclick=e=>{
   Object.assign(p,{name:$('fName').value.trim(),hi,lo,armed:lo!=null&&live[edited]!=null&&live[edited]>=lo});
   delete hot[edited];delete quiet[edited];delete onUnit[edited];check();save();sendTarget(edited);draw();
 };
+function drawA(){$('alertOn').textContent=A.on?'Alerts are on':'Turn alerts on';$('alertOn').setAttribute('aria-pressed',A.on)}
+const topicOk=()=>{const t=$('topic').value.trim();if(!/^[A-Za-z0-9_-]{8,64}$/.test(t)){toast('The topic needs 8 to 64 letters, numbers, - or _.');return false}A.topic=t;saveA();return true};
+$('topic').value=A.topic;$('topic').onchange=topicOk;drawA();
+$('alertOn').onclick=()=>{if(!A.on&&!topicOk())return;A.on=!A.on;sent={};saveA();drawA()};
+$('alertTest').onclick=async()=>{if(!topicOk())return;$('alertState').textContent='Sending…';if(await push('Pit Watch test','Alerts are reaching this phone.',4))$('alertState').textContent='Sent. It should appear on your other phone within a few seconds.'};
 $('openSet').onclick=()=>{$('diagOut').hidden=true;$('settings').showModal();draw()};
 $('settings').addEventListener('click',e=>{const u=e.target.dataset?.u;if(u){S.unit=u;save();if(up)command([2,u==='F'?1:0,0,0,0,0]);draw()}else if(e.target===$('settings'))$('settings').close()});
 $('test').onclick=()=>{unlock();setTimeout(beep,150)};
