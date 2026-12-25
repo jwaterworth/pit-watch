@@ -121,6 +121,7 @@ dialog input{width:100%;min-height:48px;font-size:18px;border:1px solid var(--li
   <p class="hint">Keep it private: anyone who knows the topic can read the alerts. Probe names and temperatures are sent through ntfy.sh.</p>
   <div class="row" style="margin-top:10px"><button type="button" class="chip" id="alertOn" aria-pressed="false">Turn alerts on</button><button type="button" class="chip" id="alertTest">Send a test alert</button></div>
   <p class="hint" id="alertState" role="status"></p>
+  <p class="hint" id="alertWhy" hidden>Pit Watch can't see the reason. <a target="_blank" rel="noopener" style="color:inherit">Send a test directly from ntfy</a> to see what it says.</p>
   <div class="lab">Keep the screen on</div><p class="hint" id="wake"></p>
   <div class="lab">Cook</div><div class="row"><button type="button" id="fresh">Start a new cook</button><button type="button" id="demo">Show sample cook</button></div>
   <div class="lab">Thermometer</div><div class="row"><button type="button" id="any">Can't find it? Show all devices</button><button type="button" id="drop">Disconnect</button><button type="button" id="diag">Copy diagnostics</button></div>
@@ -326,8 +327,8 @@ async function push(title,message,priority=5){
   try{ // text/plain keeps this a simple cross-site request; ntfy reads the JSON either way
     const q=await limit(fetch('https://ntfy.sh/',{method:'POST',body:JSON.stringify({topic:A.topic,title,message,priority})}),15000,'Alert');
     if(!q.ok)throw Error('ntfy replied '+q.status);
-    note('alert sent',title);$('alertState').textContent='Last alert sent at '+clock(Date.now())+'.';return true;
-  }catch(e){note('alert failed',e.message);$('alertState').textContent="Couldn't send an alert: "+e.message+'. Check this phone is online.';return false}
+    note('alert sent',title);$('alertState').textContent='Last alert sent at '+clock(Date.now())+'.';$('alertWhy').hidden=true;return true;
+  }catch(e){note('alert failed',e.message);$('alertState').textContent="Couldn't send an alert: "+e.message+'.';$('alertWhy').hidden=false;$('alertWhy').querySelector('a').href='https://ntfy.sh/'+encodeURIComponent(A.topic)+'/publish?message=Pit%20Watch%20direct%20test';return false}
 }
 function relay(){
   if(!A.on||demo)return;
